@@ -1,0 +1,155 @@
+#!/bin/sh
+# Start any-harness-opencode as a loopback daemon.
+#
+# Usage: any-harness-opencode-start [PORT] [UPSTREAM_BASE]
+#
+# The default port is 9099; override with the first argument or the
+# ANY_HARNESS_OPENCODE_PORT environment variable. The upstream base defaults to
+# the OpenCode Models (Zen/Console) endpoint https://opencode.ai/inference;
+# pass a second argument for another lane (e.g.
+# https://opencode.ai/inference/go for Go) or set
+# ANY_HARNESS_OPENCODE_UPSTREAM_BASE. The lane is derived from the upstream
+# base path: a `/go` segment selects Go, anything else selects Zen. Each lane
+# keeps its own PID file and logs under run/, so lanes can
+# run at the same time on different ports. The proxy binds 127.0.0.1 only
+# (enforced by the binary itself).
+#
+# stdout and stderr go to separate log files under run/. The
+# PID file is written only after GET /health answers 200; stop signals exactly
+# that PID and no other process. See README.md, "Run management".
+
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+bin_dir="$root/bin"
+run_dir="$root/run"
+ready_timeout=${ANY_HARNESS_OPENCODE_READY_TIMEOUT:-30}
+
+if ! command -v nc >/dev/null 2>&1; then
+    echo "any-harness-opencode-start: 'nc' is required for port checks and readiness" >&2
+    exit 1
+fi
+
+# --- port resolution ---
+port=${ANY_HARNESS_OPENCODE_PORT:-9099}
+if [ $# -ge 1 ]; then
+    port=$1
+fi
+case $port in
+    ''|*[!0-9]*)
+        echo "any-harness-opencode-start: invalid port '$port'" >&2
+        exit 2
+        ;;
+esac
+if [ "$port" -lt 1 ] || [ "$port" -gt 65535 ]; then
+    echo "any-harness-opencode-start: port out of range: $port" >&2
+    exit 2
+fi
+
+# --- upstream base and lane ---
+upstream=${2:-${ANY_HARNESS_OPENCODE_UPSTREAM_BASE:-https://opencode.ai/inference}}
+case $upstream in
+    *"/go"*) lane=go ;;
+    *) lane=zen ;;
+esac
+if [ "$lane" = go ]; then
+    suffix=-go
+else
+    suffix=
+fi
+pid_file="$run_dir/any-harness-opencode$suffix.pid"
+out_log="$run_dir/any-harness-opencode$suffix.out.log"
+err_log="$run_dir/any-harness-opencode$suffix.err.log"
+
+# --- refuse a second instance of this lane from a live PID file ---
+if [ -f "$pid_file" ]; then
+    read -r old_pid old_port < "$pid_file" || true
+    case $old_pid in
+        ''|*[!0-9]*)
+            echo "stale pid file ($pid_file): non-numeric pid; removing" >&2
+            rm -f "$pid_file"
+            ;;
+        *)
+            if kill -0 "$old_pid" 2>/dev/null; then
+                echo "any-harness-opencode ($lane lane) is already running (pid $old_pid, port ${old_port:-?})" >&2
+                exit 1
+            fi
+            echo "stale pid file (pid $old_pid not running); removing"
+            rm -f "$pid_file"
+            ;;
+    esac
+fi
+
+# --- confirm the port is free before launching ---
+if nc -z -w 2 127.0.0.1 "$port" 2>/dev/null; then
+    echo "any-harness-opencode-start: port $port is already in use; nothing started" >&2
+    exit 1
+fi
+
+# --- launch: stdout and stderr go to separate files ---
+mkdir -p "$run_dir"
+nohup "$bin_dir/any-harness-opencode" --port "$port" --upstream-base "$upstream" \
+    >>"$out_log" 2>>"$err_log" &
+pid=$!
+
+started=0
+cleanup() {
+    if [ "$started" -eq 0 ] && [ -n "${pid:-}" ] && kill -0 "$pid" 2>/dev/null; then
+        kill -TERM "$pid" 2>/dev/null || true
+        i=0
+        while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 5 ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            kill -KILL "$pid" 2>/dev/null || true
+        fi
+    fi
+    if [ "$started" -eq 0 ]; then
+        rm -f "$pid_file"
+    fi
+}
+trap cleanup EXIT INT TERM HUP
+
+# --- readiness: poll GET /health with a bounded timeout ---
+http_ok() {
+    h_url=$1
+    h_rest=${h_url#http://}
+    h_hostport=${h_rest%%/*}
+    h_host=${h_hostport%:*}
+    h_port=${h_hostport#*:}
+    h_response=$(printf 'GET /health HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n' "$h_hostport" \
+        | nc -w 2 "$h_host" "$h_port" 2>/dev/null) || return 1
+    case $h_response in
+        HTTP/1.*" 200 "*) return 0 ;;
+    esac
+    return 1
+}
+
+i=0
+while [ "$i" -lt "$ready_timeout" ]; do
+    if http_ok "http://127.0.0.1:$port/health"; then
+        printf '%s %s\n' "$pid" "$port" > "$pid_file"
+        started=1
+        break
+    fi
+    if ! kill -0 "$pid" 2>/dev/null; then
+        break
+    fi
+    sleep 1
+    i=$((i + 1))
+done
+
+if [ "$started" -ne 1 ]; then
+    echo "any-harness-opencode ($lane lane) failed to become ready within ${ready_timeout}s (port $port); see $err_log" >&2
+    if [ -s "$err_log" ]; then
+        tail -n 20 "$err_log" >&2 || true
+    fi
+    exit 1
+fi
+
+echo "any-harness-opencode ($lane lane) ready: pid $pid at http://127.0.0.1:$port"
+echo "upstream: $upstream"
+echo "stdout log: $out_log"
+echo "stderr log: $err_log"
+echo "pid file: $pid_file"

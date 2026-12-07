@@ -1,0 +1,100 @@
+#!/bin/sh
+# Stop any-harness-opencode using the PID recorded by
+# any-harness-opencode-start.
+#
+# Usage: any-harness-opencode-stop [PORT]
+#
+# Without PORT, stops the default Zen lane (any-harness-opencode.pid). With
+# PORT, stops the lane whose recorded port matches (Zen or Go). Signals only
+# the recorded PID, and only after verifying its command line is indeed
+# any-harness-opencode. A stale PID file (PID not running, or recycled by an
+# unrelated process) is never signalled. See README.md, "Run management".
+
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+run_dir="$root/run"
+grace=${ANY_HARNESS_OPENCODE_STOP_GRACE:-10}
+
+stop_pid_file() {
+    pid_file=$1
+    if [ ! -f "$pid_file" ]; then
+        echo "any-harness-opencode is not running (no pid file $pid_file)"
+        return 0
+    fi
+
+    read -r pid port < "$pid_file" || true
+
+    case $pid in
+        ''|*[!0-9]*)
+            echo "stale pid file ($pid_file): non-numeric pid; removing" >&2
+            rm -f "$pid_file"
+            return 0
+            ;;
+    esac
+
+    if ! kill -0 "$pid" 2>/dev/null; then
+        echo "stale pid file: pid $pid is not running; removing"
+        rm -f "$pid_file"
+        return 0
+    fi
+
+    cmd=$(ps -p "$pid" -o command= 2>/dev/null || true)
+    case $cmd in
+        *any-harness-opencode*)
+            ;;
+        *)
+            echo "refusing to signal pid $pid: its command line is not any-harness-opencode ($cmd)" >&2
+            return 1
+            ;;
+    esac
+
+    echo "stopping any-harness-opencode (pid $pid, port ${port:-?})"
+    kill -TERM "$pid"
+
+    i=0
+    while kill -0 "$pid" 2>/dev/null && [ "$i" -lt "$grace" ]; do
+        sleep 1
+        i=$((i + 1))
+    done
+
+    if kill -0 "$pid" 2>/dev/null; then
+        echo "process $pid did not exit after SIGTERM; sending SIGKILL" >&2
+        kill -KILL "$pid"
+        i=0
+        while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 5 ]; do
+            sleep 1
+            i=$((i + 1))
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            echo "process $pid still alive after SIGKILL" >&2
+            return 1
+        fi
+    fi
+
+    rm -f "$pid_file"
+    echo "stopped (pid $pid)"
+}
+
+if [ $# -ge 1 ]; then
+    target_port=$1
+    case $target_port in
+        ''|*[!0-9]*)
+            echo "any-harness-opencode-stop: invalid port '$target_port'" >&2
+            exit 2
+            ;;
+    esac
+    for candidate in "$run_dir/any-harness-opencode.pid" "$run_dir/any-harness-opencode-go.pid"; do
+        if [ -f "$candidate" ]; then
+            read -r _c_pid c_port < "$candidate" || true
+            if [ "$c_port" = "$target_port" ]; then
+                stop_pid_file "$candidate"
+                exit 0
+            fi
+        fi
+    done
+    echo "any-harness-opencode-stop: no proxy running on port $target_port" >&2
+    exit 1
+fi
+
+stop_pid_file "$run_dir/any-harness-opencode.pid"

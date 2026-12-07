@@ -1,0 +1,24 @@
+#!/bin/sh
+# Launch any-harness-opencode using OPENCODE_API_KEY from the process environment.
+# The key must be present and non-empty, otherwise the launcher exits nonzero
+# without starting the proxy. No configuration files are read.
+
+set -eu
+
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+
+if [ -z "${OPENCODE_API_KEY:-}" ]; then
+    echo "OPENCODE_API_KEY not found" >&2
+    exit 1
+fi
+
+bin="$root/target/release/any-harness-opencode"
+if [ ! -x "$bin" ]; then
+    bin="$root/target/debug/any-harness-opencode"
+fi
+if [ ! -x "$bin" ]; then
+    echo "any-harness-opencode binary not built; run 'cargo build --release' in the repository root first" >&2
+    exit 1
+fi
+
+exec "$bin" "$@"

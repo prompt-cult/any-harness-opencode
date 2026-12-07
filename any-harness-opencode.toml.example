@@ -1,0 +1,72 @@
+# Vibe provider + model configuration for local any-harness-opencode instances.
+#
+# Include these blocks in a Vibe config file. Each proxy lane runs on its own
+# loopback port (see bin/any-harness-opencode-start): the Zen/Console lane
+# (default upstream base) on 9099, the Go lane on a separate port.
+#
+# No API key appears here: OPENCODE_API_KEY must be exported in the environment
+# before launch, and the proxy keeps it inside the proxy process only.
+#
+# LOCAL AUTH: the loopback listener does not validate a password. Any
+# Authorization header from the harness is discarded and replaced upstream.
+# No local password works; any non-empty dummy password also works. If Vibe
+# setup insists on a value, use a non-secret dummy such as "local" — NEVER put
+# the real OPENCODE_API_KEY in Vibe config or its keychain.
+
+# --- OpenCode Models (Zen/Console) lane: default upstream base, port 9099 ---
+[[providers]]
+name = "opencode"
+api_base = "http://127.0.0.1:9099/v1"
+api_key_env_var = ""
+api_style = "openai-responses"
+
+# The proxy implements the OpenAI Responses API, so "openai-responses" is the
+# correct style; "openai" (chat completions) has no endpoint on this proxy.
+# Vibe discovers the live model catalog through GET /v1/models. Automated runs
+# use free Zen models only (names ending in "-free"): they are bounded by the
+# account's free usage limit, so once it is reached the upstream returns HTTP
+# 429 with FreeUsageLimitError until the limit resets. Paid-tier models exist
+# in the catalog but are excluded from this example — never use them for
+# automated runs.
+
+[[models]]
+name = "subq-savant-1.4-free"
+provider = "opencode"
+# max_context_length MUST be set; Vibe warns and assumes 262144 when missing.
+# Use the catalog's theoretical limit, or 80% of it when uncertain:
+# max_context_length = 4194304
+
+[[models]]
+name = "iceman-free"
+provider = "opencode"
+# max_context_length = ...   # set per the rule above
+
+# Paid tier for illustration only (not for automated runs):
+# [[models]]
+# name = "gpt-5.6-luna"
+# provider = "opencode"
+#
+# [[models]]
+# name = "claude-sonnet-4"
+# provider = "opencode"
+#
+# [[models]]
+# name = "glm-5.3-flash"
+# provider = "opencode"
+
+# --- Go lane: upstream base https://opencode.ai/inference/go, separate port ---
+# Start it with: bin/any-harness-opencode-start 9109 \
+#   https://opencode.ai/inference/go
+#
+# [[providers]]
+# name = "opencode-go"
+# api_base = "http://127.0.0.1:9109/v1"
+# api_key_env_var = ""
+# api_style = "openai-responses"
+#
+# Step 5 (StepFun) is carried by the Go lane only:
+#
+# [[models]]
+# name = "step-5"
+# provider = "opencode-go"
+# max_context_length = 1000000   # 1M-token window per the live catalog
