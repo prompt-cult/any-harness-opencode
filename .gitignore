@@ -14,5 +14,9 @@
 # Scratch and test artifacts
 .tmp/
 
+# Python bytecode
+__pycache__/
+*.pyc
+
 # macOS
 .DS_Store
