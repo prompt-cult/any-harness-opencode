@@ -313,6 +313,7 @@ jobs:
             cp "$RUNNER_TEMP/generated-notes.md" "$RUNNER_TEMP/release-notes.md"
           fi
       - name: Verify staged assets and publish once
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -336,3 +337,18 @@ jobs:
           test "$(find . -maxdepth 1 -type f | wc -l)" -eq "$expected"
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --notes-file "$RUNNER_TEMP/release-notes.md" ./*
           gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+      - name: Notify Homebrew tap of the published release
+        if: steps.publish.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.TAP_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$GH_TOKEN" ]; then
+            echo "TAP_DISPATCH_TOKEN is not set; skip tap dispatch (run brew-tap manually)."
+            exit 0
+          fi
+          gh api -X POST repos/prompt-cult/tap/dispatches \
+            -f event_type=any-harness-opencode-released \
+            -f "client_payload[tag]=$RELEASE_TAG"
