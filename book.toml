@@ -16,7 +16,7 @@ create-missing = false
 default-theme = "ayu"
 preferred-dark-theme = "ayu"
 git-repository-url = "https://github.com/prompt-cult/any-harness-opencode"
-edit-url-template = "https://github.com/prompt-cult/any-harness-opencode/edit/main/docs/src/{path}"
+edit-url-template = "https://github.com/prompt-cult/any-harness-opencode/edit/main/{path}"
 # theme-picker.js trims the theme menu to the styled themes (light, navy,
 # ayu — default and auto-dark both ayu). Canonical/OG meta injection runs as a
 # build-time post-process in docs/gen-seo.py so it works across mdBook
