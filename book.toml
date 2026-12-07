@@ -1,0 +1,30 @@
+[book]
+title = "any-harness-opencode"
+description = "Bridges the OpenCode inference API (OpenCode Models Zen/Go) to any local-provider-capable harness via the OpenAI Responses API."
+language = "en"
+src = "docs/src"
+
+[build]
+build-dir = "_book"
+create-missing = false
+
+[output.html]
+# The site is served from https://prompt-cult.github.io/any-harness-opencode/, a
+# subpath of the Pages host. mdBook emits root-relative asset URLs only when
+# `site-url` is set; leaving it unset keeps every generated link relative, which
+# is what a subpath deployment needs.
+default-theme = "ayu"
+preferred-dark-theme = "ayu"
+git-repository-url = "https://github.com/prompt-cult/any-harness-opencode"
+edit-url-template = "https://github.com/prompt-cult/any-harness-opencode/edit/main/docs/src/{path}"
+# theme-picker.js trims the theme menu to the styled themes (light, navy,
+# ayu — default and auto-dark both ayu). Canonical/OG meta injection runs as a
+# build-time post-process in docs/gen-seo.py so it works across mdBook
+# versions.
+additional-js = ["docs/src/theme-picker.js"]
+
+[output.html.search]
+enable = true
+
+[output.html.print]
+enable = true

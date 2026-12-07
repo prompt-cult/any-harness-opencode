@@ -1,5 +1,6 @@
 # Build output
 /target/
+/_book/
 
 # Runtime state
 /run/
