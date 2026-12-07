@@ -164,26 +164,3 @@ listed by discovery and bounded by the account's free usage limit: in a
 non-OpenCode client they return HTTP 429 with `FreeUsageLimitError` once the
 limit is reached, until it resets. Paid-tier models exist in the catalog but
 are never used for automated runs.
-
-## Provenance
-
-Ported from the historical OpenCode proxy implementation in the Codex proxy
-checkout `codex-proxy` at commit
-`d0ea77c10dd2252de9665c0fc75d79a3ffce4f3e`:
-
-- `src/routing.rs`, `src/chat_translate_request.rs`, `src/chat_translate_sse.rs`,
-  `src/chat_models_translate.rs`, `src/anthropic_translate_request.rs`,
-  `src/anthropic_translate_sse.rs`, `src/read_api_key.rs` — ported with
-  translation semantics and unit tests preserved.
-- `src/models.rs` — minimal model-metadata types ported from
-  `codex-rs/proxy-protocol/src/models.rs` (same commit).
-- `prompt.md` — base instructions for discovered models, vendored unchanged.
-- `tests/boots_and_serves.rs` + `tests/fixtures/chat_models.json` — end-to-end
-  oracle, adapted to the standalone crate.
-
-Removed relative to the source: the `codex-process-hardening`/`ctor` startup
-hook, the `codex-proxy-protocol` dependency (protocol types, config files,
-secret-push channel, protocol server-info fields), the `codex-utils-home-dir`
-dependency, and Codex-specific CLI wording. The secret-push protocol
-(`POST /protocol/v1/secrets`, boot tokens, pending-state 503s) is not part of
-this proxy: the key is read once at startup.
