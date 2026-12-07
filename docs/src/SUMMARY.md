@@ -7,6 +7,7 @@
   - [PID management](pid-management.md)
   - [Troubleshooting](troubleshooting.md)
   - [Release assets](release-assets.md)
+  - [Release methodology](release.md)
 - [简体中文](index-CN.md)
   - [安装](installation-CN.md)
   - [快速开始](quickstart-CN.md)
@@ -14,3 +15,4 @@
   - [PID 管理](pid-management-CN.md)
   - [故障排查](troubleshooting-CN.md)
   - [发布资产](release-assets-CN.md)
+  - [发布方法](release-CN.md)
